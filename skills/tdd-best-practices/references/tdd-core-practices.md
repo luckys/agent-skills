@@ -5,7 +5,7 @@
 ### Red — Write a failing test
 
 - Write only enough test to fail.
-- The failure should be an assertion failure, not a compilation or setup error.
+- For a regression, the failure must demonstrate the defect. A missing public API or type can be a valid first failure for a new feature; unrelated compilation or setup errors do not count.
 - The test name describes a behavior: `"should reject negative amounts"`, not `"test_amount"`.
 - Run the test and confirm it fails for the right reason.
 
@@ -29,7 +29,7 @@
 ## The 3 Laws of TDD (Uncle Bob)
 
 1. Write no production code unless it makes a failing test pass.
-2. Write no more of a unit test than is sufficient to fail (compilation failure counts as failure).
+2. Write no more of a unit test than is sufficient to fail for the intended reason.
 3. Write no more production code than sufficient to pass the currently failing test.
 
 These laws enforce small steps. Each loop is measured in seconds, not hours.

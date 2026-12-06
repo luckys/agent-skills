@@ -6,6 +6,7 @@ Boost analyzes the project's stack, current and desired architecture, CI, deploy
 |---|---|---|
 | Codex | `$boost` | `$flow` |
 | OpenCode | `/boost` | `/flow` |
+| Claude Code | — | `/flow` |
 | Antigravity CLI | `/boost` | `/flow` |
 
 A bare boost invocation authorizes the complete project setup. Optional text can refine it, for example `/boost preview only` or `/boost focus on frontend development`. Codex uses the `$` skill prefix rather than the deprecated custom slash-prompt mechanism. No additional product brief is required when the repository already exposes its stack.
@@ -29,6 +30,15 @@ The wrapper adds explicit agent selection and noninteractive flags, uses staging
 ## Global Resources and Storage
 
 The manually managed global resources are `boost`, `flow`, and the upstream `find-skills` helper. The latter is installed from `vercel-labs/skills` through `pnpx skills add` and exposed globally through a symbolic link. Native system and plugin resources remain managed by their clients.
+
+Existing managed installations can preview and apply the Flow verifier adapters without rerunning the initial cleanup:
+
+```bash
+python3 -B skills/boost/scripts/global_setup.py --refresh-links
+python3 -B skills/boost/scripts/global_setup.py --refresh-links --apply
+```
+
+The refresh preserves foreign files and records the added links in the existing restore manifest. The Claude Code bridge exposes `flow` through its personal skill directory. For verifier profiles and permission differences, see [Client Compatibility](../skills/boost/references/clients.md#flow-verification).
 
 Review checkouts and source catalogs live outside discovery in `~/.local/share/agent-resources/`, or `$XDG_DATA_HOME/agent-resources` when configured. `prepare` initializes `remote-sources.json` with only the current official `luckys/agent-skills` source, ranked first. Additional shortlisted repositories are fetched after discovery through skills.sh. The original `~/.agents/resource-sources.json` preserves retired/native resources for explicit advanced use; it is not read by Boost's skill discovery or compared with the personal remote catalog.
 
@@ -54,7 +64,7 @@ python3 -B ~/.agents/skills/boost/scripts/resources.py search "vue best practice
 python3 -B ~/.agents/skills/boost/scripts/resources.py fetch owner/repository
 ```
 
-Inspect requirements, ADRs, deployment/IaC, CI and operational evidence as well as the stack. Distinguish existing code from documented target architecture and unresolved decisions. Review every detected capability, remaining direct dependency and all twelve lifecycle areas in the [selection reference](../skills/boost/references/selection.md). There is no fixed limit on project skills; one skill may cover several capabilities, while generic methodology does not replace runner or library guidance.
+Inspect requirements, ADRs, deployment/IaC, CI and operational evidence as well as the stack. Distinguish existing code from documented target architecture and unresolved decisions. Review every detected capability, remaining direct dependency and all twelve lifecycle areas in the [selection reference](../skills/boost/references/selection.md). Reuse skills across capabilities and cite existing project procedures when they make a separate installation unnecessary. A generic methodology skill does not replace missing runner or library guidance.
 
 Prioritize compatible personal skills. For community alternatives, compare compatibility and quality before skills.sh installs, repository stars and published downloads. The JSON search preserves dated, rounded install counts and source URLs; downloads remain unknown when unpublished. Record these observations and the selection rationale. A Dockerfile proves container packaging, not a cloud provider; missing deployment or telemetry choices remain visible in the report.
 

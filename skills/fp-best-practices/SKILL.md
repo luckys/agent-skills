@@ -4,7 +4,7 @@ description: Use when designing pure functions, functional composition, immutabl
 license: MIT
 metadata:
   author: luckys
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # FP Best Practices
@@ -78,14 +78,6 @@ Use it especially when the task benefits from:
 
 - Preserve caller-owned data and shared state. Private accumulators can be observably pure when they do not escape.
 - Use `Object.freeze`, `readonly`, immutable records, or persistent data structures.
-- Mutation of caller-owned or shared state is an effect; private state that never escapes can preserve observable purity.
-
-### Higher-order functions as vocabulary
-
-- `map` transforms each element of a structure without leaving the structure.
-- `filter` selects elements by predicate.
-- `reduce`/`fold` collapses a structure into a single value.
-- `flatMap`/`chain` sequences computations that each return a wrapped value.
 
 ## Day-to-Day Rules
 

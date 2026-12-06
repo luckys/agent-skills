@@ -4,101 +4,16 @@ description: Use when selecting or reviewing GoF, enterprise, Criteria, or Clean
 license: MIT
 metadata:
   author: luckys
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # Design Patterns Best Practices
 
-Use this skill when the main question is not just code quality, but pattern choice and pattern fit.
-
-## Working Style
-
-1. Start from the problem shape, not from pattern names.
-2. Prefer the smallest pattern that clarifies variation or collaboration.
-3. Introduce patterns to reduce coupling and change cost, not to impress readers.
-4. Keep the domain language more visible than the pattern vocabulary.
-5. Remove or avoid patterns that explain less than the code they replace.
-
 ## Pattern Selection Workflow
 
-1. Identify the pressure.
-   - Is the problem construction complexity?
-   - Is it behavior variation?
-   - Is it state-dependent behavior?
-   - Is it external integration mismatch?
-   - Is it optional layered behavior?
-
-2. Choose the likely pattern family.
-   - Strategy for algorithm or policy variation
-   - State for behavior driven by state transitions
-   - Factory for meaningful construction
-   - Adapter for external interface mismatch
-   - Decorator for composable behavior layers
-   - Composite for tree-shaped structures with uniform treatment
-
-3. Check the fit.
-   - Does the pattern remove duplication of knowledge?
-   - Does it make change local?
-   - Does it improve object collaboration more than a small refactor would?
-   - Can the team read it easily?
-
-4. Stop if the pattern is heavier than the problem.
-
-## Pattern Heuristics
-
-### Strategy
-
-Use when behavior varies by policy or algorithm and should be swappable.
-
-### State
-
-Use when the same object changes behavior as it transitions through states and the transition rules matter.
-
-### Factory
-
-Use when creation logic is complex, repeated, or hides meaningful variation.
-
-### Adapter
-
-Use when external APIs do not match the internal model you want.
-
-### Decorator
-
-Use when behavior needs to be layered without changing the underlying contract.
-
-### Composite
-
-Use when leaf and group objects should answer the same messages.
-
-### Observer
-
-Use when one object's state change should trigger reactions in other objects without the source knowing who is listening.
-
-### Command
-
-Use when you need to decouple the sender of a request from its executor, or when requests need to be queued, logged, or undone.
-
-### Template Method
-
-Use when multiple classes share the same algorithm skeleton but differ in specific steps — and the skeleton should not be changed by subclasses.
-
-### Builder
-
-Use when constructing a complex object requires many steps, optional parts, or a specific construction order.
-
-### Proxy
-
-Use when you need a surrogate for another object — to defer creation (virtual), control access (protection), or represent a remote resource (remote).
-
-### Facade
-
-Use when a complex subsystem needs a simplified interface for callers who don't need its full detail.
-
-### Repository
-
-Use when you want to decouple business logic from data access and treat a collection of objects as if it were in memory.
-
-Use `ddd-best-practices` when the main decision is Aggregate repository semantics, contract ownership, or Repository vs DAO/query service/gateway.
+1. Name the concrete change pressure and show where it appears in the current code.
+2. Compare the smallest fitting pattern with a direct implementation or a small extraction. Use a representative caller and a likely change to assess coupling, caller knowledge, and coordination cost.
+3. Keep the design that makes the change local without increasing the public surface or making the domain harder to read. Verify the affected behavior from the caller's entry point.
 
 ## Warning Signs
 

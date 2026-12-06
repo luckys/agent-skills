@@ -60,6 +60,39 @@ class GlobalSetupTest(unittest.TestCase):
         self.assert_originals()
         self.assertFalse((self.user / '.codex/agents/boost.toml').is_symlink())
 
+    def test_existing_setup_gains_verifiers_and_restores_without_leaving_links(self):
+        result = self.setup()
+        backup = Path(result['backup'])
+        snapshot = json.loads(backup.read_text())
+        expected = {
+            '.agents/agents/flow-verifier.md': 'agents/flow-verifier.md',
+            '.codex/agents/flow-verifier.toml': 'adapters/codex/flow-verifier.toml',
+            '.config/opencode/agents/flow-verifier.md': 'adapters/opencode/flow-verifier.md',
+            '.claude/agents/flow-verifier.md': 'adapters/claude/flow-verifier.md',
+            '.claude/skills/flow': 'skills/flow',
+        }
+        added = {*expected, '.agents/adapters/claude'}
+        for name in added:
+            (self.user / name).unlink()
+            del snapshot['created_links'][name]
+        global_setup.write_json(backup, snapshot)
+
+        preview = global_setup.upgrade_short_names(self.user, self.repository)
+        self.assertEqual(preview['remove_links'], {})
+        self.assertEqual(set(preview['create_links']), added)
+        self.assertFalse((self.user / '.claude/skills/flow').exists())
+
+        global_setup.upgrade_short_names(self.user, self.repository, True)
+        for name, target in expected.items():
+            path = self.user / name
+            self.assertTrue(path.is_symlink())
+            self.assertEqual(path.resolve(strict=True), self.repository / target)
+
+        global_setup.restore(backup, True)
+        self.assert_originals()
+        for name in added:
+            self.assertFalse((self.user / name).is_symlink())
+
     def test_unmanaged_native_bridge_collision_aborts_before_retirement(self):
         path = self.user / '.gemini/antigravity-cli/skills'
         path.mkdir(parents=True)

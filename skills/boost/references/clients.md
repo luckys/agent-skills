@@ -22,6 +22,21 @@ OpenCode's two command files are thin wrappers; maintained behavior lives in the
 
 OpenCode 2 keeps the same Markdown command directories and portable skill compatibility paths. Its root CLI no longer accepts `--agent` or `--pure`; select an agent through `/agents`, and use `opencode debug agents` for profile discovery. Before selecting a legacy OpenCode profile, review its V2 migration requirements, especially `permission` versus `permissions` and renamed actions. A supported file location does not prove that every profile field is compatible.
 
+## Flow verification
+
+| Client | Entry | Independent verifier | Execution controls |
+|---|---|---|---|
+| Codex CLI | `$flow` | `flow_verifier` in `~/.codex/agents/` | Inherits the parent sandbox and permission mode; the profile instructs it to avoid writes. |
+| Claude Code | `/flow` | `flow-verifier` in `~/.claude/agents/` | Allows inspection and Bash checks under the session's permissions; editing and delegation tools are not listed. |
+| OpenCode | `/flow` | `flow-verifier` in `~/.config/opencode/agents/` | Denies editing and delegation tools and asks before shell execution. |
+| Antigravity CLI | `/flow` | `flow-verifier` via `~/.gemini/config/agents/` | Limited tool list with sandboxed command execution policy; inherits workspace restrictions. |
+
+Use the native subagent to verify the exact artifact when the task calls for independent evidence. For an executable check, use a disposable candidate or an authorized test environment under the client's actual controls. An unavailable verifier or blocked check is `NOT_RUN`, not an independent pass. The same [learning loop](../../flow/references/learning.md) applies in each client.
+
+Codex CLI 0.173.0 advertised the installed named profile but rejected its launch in a local smoke test. Flow can fall back to a fresh generic subagent if the task and session controls permit it. The fallback uses the [same verification brief](../../flow/references/verification.md) and reports the actual role used.
+
+Claude Code sources: [subagents](https://code.claude.com/docs/en/sub-agents), [skills](https://code.claude.com/docs/en/skills).
+
 Sources: [Codex agents](https://developers.openai.com/codex/subagents/), [Codex app-server](https://developers.openai.com/codex/app-server/), [Codex custom prompts](https://developers.openai.com/codex/custom-prompts/), [OpenCode skills](https://opencode.ai/docs/skills/), [OpenCode agents](https://opencode.ai/docs/agents/), [OpenCode commands](https://opencode.ai/docs/commands/), [Antigravity skills](https://www.antigravity.google/docs/skills), [Antigravity agents](https://www.antigravity.google/docs/subagents), [workflow migration](https://www.antigravity.google/docs/migration/workflows-to-skills/).
 
 Current OpenCode 2 sources: [commands](https://dev.opencode.ai/v2/docs/commands/), [skills](https://dev.opencode.ai/v2/docs/skills/), [migration](https://dev.opencode.ai/v2/docs/migrate-v1/).

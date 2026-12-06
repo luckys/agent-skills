@@ -25,10 +25,16 @@ def global_links(user_root, repository):
         '.agents/skills/boost': repository / 'skills/boost',
         '.agents/skills/flow': repository / 'skills/flow',
         '.agents/agents/boost.md': repository / 'agents/boost.md',
+        '.agents/agents/flow-verifier.md': repository / 'agents/flow-verifier.md',
+        '.agents/adapters/claude': repository / 'adapters/claude',
         '.agents/adapters/codex': repository / 'adapters/codex',
         '.agents/adapters/opencode': repository / 'adapters/opencode',
         '.codex/agents/boost.toml': user_root / '.agents/adapters/codex/boost.toml',
+        '.codex/agents/flow-verifier.toml': user_root / '.agents/adapters/codex/flow-verifier.toml',
+        '.claude/agents/flow-verifier.md': user_root / '.agents/adapters/claude/flow-verifier.md',
+        '.claude/skills/flow': user_root / '.agents/skills/flow',
         '.config/opencode/agents/boost.md': user_root / '.agents/adapters/opencode/boost.md',
+        '.config/opencode/agents/flow-verifier.md': user_root / '.agents/adapters/opencode/flow-verifier.md',
         '.config/opencode/commands/boost.md': user_root / '.agents/adapters/opencode/boost-command.md',
         '.config/opencode/commands/flow.md': user_root / '.agents/adapters/opencode/flow-command.md',
         '.gemini/antigravity-cli/skills': user_root / '.agents/skills',
@@ -308,13 +314,14 @@ def main():
     parser.add_argument('--data-root', type=Path, default=DATA)
     parser.add_argument('--seed', type=Path)
     parser.add_argument('--restore', type=Path)
-    parser.add_argument('--upgrade-names', action='store_true')
+    parser.add_argument('--refresh-links', '--upgrade-names', dest='refresh_links', action='store_true',
+                        help='Update owned links in an existing managed setup.')
     parser.add_argument('--apply', action='store_true')
     args = parser.parse_args()
     try:
         if args.restore:
             result = restore(args.restore, args.apply)
-        elif args.upgrade_names:
+        elif args.refresh_links:
             result = upgrade_short_names(args.user_root.resolve(), args.repository.resolve(), args.apply)
         else:
             result = setup(args.user_root.resolve(), args.repository.resolve(), args.data_root.resolve(), args.seed, args.apply)

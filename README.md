@@ -50,7 +50,16 @@ Run `$boost` in Codex, or `/boost` in OpenCode and Antigravity CLI, from a fresh
 
 Coordinate software and other deliverables through proportionate discovery, definition, planning, execution, verification, review, delivery, operations, migration, and handoff. Load detailed guidance only for the current kind of work.
 
-Run `$flow` in Codex, or `/flow` in OpenCode and Antigravity CLI. With no additional instructions, resume the current authorized task through its next coherent unit and verification.
+Run `$flow` in Codex CLI, or `/flow` in OpenCode, Claude Code, and Antigravity CLI. With no additional instructions, resume the current authorized task through its next coherent unit and verification.
+
+For example:
+
+- `/flow Prepare an expense summary and reconcile the totals against the source invoices.`
+- `/flow Implement the checkout story. A successful retry must return the original order.`
+
+In both cases, Flow loads relevant skills and verifies the actual result against the acceptance criteria. It uses [deliverable-specific checks](skills/flow/references/other-work.md) for research, documents, analysis, design, and operations. It uses the [software workflow](skills/flow/references/software.md), including test-first development where feasible, for changes to software behavior.
+
+For consequential work or when requested, Flow delegates a fresh [independent verification](skills/flow/references/verification.md) using the installed [client profile](skills/boost/references/clients.md#flow-verification). When a material failure exposes a reusable lesson, the [learning loop](skills/flow/references/learning.md) favors a check that catches the original error before adding guidance.
 
 ### oop-best-practices
 
@@ -199,6 +208,8 @@ skills/<skill-name>/
 Each `SKILL.md` has a `description` field in its YAML frontmatter that acts as the activation trigger. The agent reads it to decide whether to load the full skill.
 
 Reference pointers describe when to read each document. Load the relevant references for the current decision rather than the entire reference directory. The instructions preserve the project's language, tools, conventions, and existing contracts.
+
+Use the [skill evaluation protocol](docs/skill-evaluation.md) to compare a shorter skill against the current version and a baseline without it.
 
 ## Source Influences
 

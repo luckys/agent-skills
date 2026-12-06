@@ -1,33 +1,21 @@
 ---
 name: flow
-description: Use when organizing a multi-step task, choosing the next lifecycle phase, checking delivery readiness, or handing work to another session. Routes software and other deliverables through proportionate evidence and verification without requiring a particular stack or a complete process for every task.
+description: Use when carrying out, reviewing, verifying, or resuming a task, including research, writing, analysis, design, operations, and software. Select relevant skills and check the actual outcome against the task's acceptance criteria.
 license: MIT
 metadata:
   author: luckys
-  version: "1.0.0"
+  version: "1.4.0"
 ---
 
 # Flow
 
-Identify the requested outcome, the current phase, and what would demonstrate completion. Enter at that phase rather than restarting discovery. Use project-local instructions and resources; run `boost` only when the resource setup itself needs work.
+Enter at the requested phase. A request to review, verify, or plan does not authorize implementation or delivery. With no arguments, recover the latest authorized task, check the current state, and complete the next coherent unit through verification. Ask only if the intended outcome cannot be established or an ambiguity changes a consequential decision or authorization.
 
-When explicitly invoked without additional instructions, recover the latest authorized task from the conversation and project artifacts, check the actual working state, and complete the next coherent unit through verification. If no intended task can be established, ask for the desired outcome. Additional instructions select the task or phase; they do not authorize unrelated external actions.
+1. **Define done.** Identify the outcome, audience or consumer, constraints, and criteria that can distinguish a correct result from a plausible wrong one. Use the request, authoritative sources, and existing project artifacts. Decide what evidence would establish each important criterion.
+2. **Select the relevant guidance.** Use project instructions and load available skills for the task and its risks. Read applicable lessons from project runbooks or `.agents/flow/learnings.md` if present. Use [software guidance](references/software.md) for software and [other-work guidance](references/other-work.md) for other deliverables. For mixed tasks, apply each to its relevant part; use TDD only for software behavior changes where a test-first check is feasible. If a specialist skill is unavailable, use authoritative sources and existing tools. Run `boost` only for resource setup.
+3. **Do the authorized work.** Work in verifiable units when the task benefits from them. Preserve unrelated work. Observe the actual result in the form or environment it is intended for.
+4. **Verify and correct.** Check the actual result against the criteria, fix failures within scope, and rerun affected checks. Use [the verification loop](references/verification.md) for consequential changes, a requested independent review, or a gap in the project's verification setup.
+5. **Learn from failures.** If the user corrects a material mistake, a check misses a real defect, or a failure recurs, use [the learning loop](references/learning.md) before closing the task. Use the same reference for an explicit request to reflect or improve the workflow.
+6. **Deliver the outcome and evidence.** State what was checked, by whom, the result, and the source or artifact supporting it. Distinguish `PASS`, `FAIL`, and `NOT_RUN`; a missing required check leaves the outcome unverified. Report any prevention applied or proposed. Publishing or taking an external action requires its own authorization.
 
-| Need | Next action and evidence |
-|---|---|
-| Discover or research | Resolve consequential uncertainty with actual artifacts or primary sources; distinguish evidence from assumptions. |
-| Define | Record the outcome, audience, scope, and checkable acceptance criteria at the project's existing location. |
-| Plan | Order dependent work in small verifiable units. Scale the plan to the task and preserve the user's constraints. |
-| Execute | Complete one coherent unit, observe its result, and adjust based on evidence. Preserve unrelated work. |
-| Verify | Use checks that can distinguish a plausible wrong result. Choose the required evidence for the artifact and risk. |
-| Review | Compare the actual result with the requested scope and existing conventions. Separate confirmed defects from suggestions. |
-| Deliver | Produce the authorized final artifact and record material limits. Publication, commits, and external actions require the applicable authorization. |
-| Operate or maintain | Observe the declared success/failure signals; diagnose deviations and make scoped corrections. |
-| Migrate or retire | Identify consumers, preserve required compatibility, and plan recovery before removing an old path. |
-| Resume or hand off | Record durable decisions, artifact paths, working state, verification results, unresolved questions, and the next action. |
-
-For implementation, bugs, release readiness, operations, or persisted-data migration, read `references/software.md`. For documents, analysis, research, or other deliverables, read `references/other-work.md`. Do not load both branches automatically.
-
-Reuse successful checks while their evidence remains valid. Investigate a new failure rather than weakening the criterion. Report a limitation when the required check cannot run. Routine reversible decisions stay autonomous; ask about an ambiguity only when it changes a consequential outcome or authorization.
-
-At a session boundary, link to existing specs and artifacts instead of duplicating them. Keep summaries concise and redact sensitive data. This skill coordinates phases; it does not impose a language, framework, architecture, test percentage, issue tracker, model roster, or mandatory delegation.
+For a handoff, record decisions, artifact locations, verification, unresolved issues, and the next action. Link to existing records and redact sensitive data.

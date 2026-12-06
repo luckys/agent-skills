@@ -4,44 +4,16 @@ description: Use when developing test-first with Red-Green-Refactor, reproducing
 license: MIT
 metadata:
   author: luckys
-  version: "1.1.0"
+  version: "1.2.0"
 ---
 
 # TDD Best Practices
 
-Use this skill when the main question is how to drive implementation from tests, how to structure a test suite, or how to recover discipline in a codebase where tests were written after the fact.
+## Red–Green–Refactor
 
-## Working Style
-
-1. Write one failing test, then make it pass with the minimum code needed.
-2. Refactor only when all tests are green.
-3. Test behaviors, not implementations — the public API, not private methods.
-4. Keep tests as simple as the production code they verify.
-5. A test suite that is hard to change is as expensive as production code that is hard to change.
-
-## The Red-Green-Refactor Cycle
-
-```
-RED    → Write a failing test that describes the next behavior.
-GREEN  → Write the minimum code to make it pass.
-REFACTOR → Clean up both the code and the test — no new behavior.
-```
-
-The discipline is in the order. Never refactor on Red. On Green, add only the behavior demanded by the current failing test.
-
-### The 3 Laws (Uncle Bob)
-
-1. You may not write production code unless you have a failing unit test.
-2. You may not write more of a unit test than is sufficient to fail. An intentionally missing public API/type can be a valid first Red; unrelated compilation or setup failures are not.
-3. You may not write more production code than is sufficient to make the currently failing test pass.
-
-## Design Workflow
-
-1. **Discover the test command and describe the behavior** — use the repository's tooling and name the next observable outcome.
-2. **Write a failing test** — expose the intended assertion or missing new capability, rather than an unrelated setup error. A regression test must reproduce the existing defect.
-3. **Make it pass** — take the simplest path; you can clean up after.
-4. **Refactor** — remove duplication, improve names, reduce complexity.
-5. **Repeat** — the next test should be the smallest step forward.
+1. **Red:** use the repository's test command and assert one observable behavior at a public boundary. For a bug fix, confirm the test fails because it reproduces the defect. A missing public API or type can be a valid first failure for a new feature; an unrelated setup or compilation error cannot.
+2. **Green:** make the smallest change that satisfies the expectation. Derive expected results from the contract or a worked example independent of the implementation.
+3. **Refactor:** improve production and test code while keeping the tests green. Repeat for the next behavior.
 
 ## Choosing Test Granularity
 
@@ -82,7 +54,7 @@ Treat difficulty writing a test first as a design or boundary signal; legacy con
 - Mocks that reproduce the production logic (over-mocking).
 - Tests with no assertion (`assertTrue(true)`).
 - Tests named after methods, not behaviors.
-- A test suite that takes more than 10 minutes to run on CI.
+- Feedback too slow for the change under test.
 - Tests that break when internal details change, not when behavior changes.
 
 ## References

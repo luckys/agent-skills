@@ -4,7 +4,7 @@ description: Use when designing or reviewing REST resources, methods, status cod
 license: MIT
 metadata:
   author: luckys
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # REST API Best Practices
@@ -17,7 +17,7 @@ Use this skill when the main question is how to design, review, or improve a RES
 2. Use HTTP as designed — methods, status codes, and headers carry meaning.
 3. Express domain capabilities, not data operations.
 4. Make errors as informative as successes.
-5. Design for change: version early, break compatibility deliberately.
+5. Preserve published contracts; plan compatibility and consumer migration before a breaking change.
 
 ## Design Workflow
 
@@ -26,12 +26,9 @@ Use this skill when the main question is how to design, review, or improve a RES
    - Name them with nouns, in plural form.
    - Use resource nouns; model a non-CRUD domain action as a task subresource when the contract calls for it.
 
-2. **Choose the right HTTP method.**
-   - GET for retrieval (safe, idempotent, cacheable)
-   - POST for creation or non-idempotent operations
-   - PUT for full replacement (idempotent)
-   - PATCH for partial update
-   - DELETE for removal (idempotent)
+2. **Define the operation contract.**
+   - Choose a method that matches safety, idempotency, and cache semantics.
+   - Update the project's OpenAPI or equivalent public contract and check the actual response against it.
 
 3. **Design the URL.**
    - Keep paths flat where possible — at most two levels of nesting.
@@ -48,20 +45,13 @@ Use this skill when the main question is how to design, review, or improve a RES
    - Return a structured error body with a machine-readable code and a human-readable message.
    - Follow RFC 9457 (Problem Details, which obsoletes RFC 7807) when the team needs a standard.
 
-6. **Add versioning.**
-   - Default to URL versioning (`/v1/`).
-   - Treat a breaking change as a reason to bump the version, not to patch silently.
+6. **Check compatibility.**
+   - Follow the project's versioning strategy. For a breaking change, identify affected consumers and plan how they can move to the new contract.
 
 ## Heuristics
 
 ### Resource Naming
 Nouns, plural, lowercase, kebab-case for multi-word: `/user-profiles`, `/order-items`.
-
-### HTTP Method Semantics
-GET is safe and must never change state. POST creates or triggers actions. PUT replaces the entire resource. PATCH patches specific fields. DELETE removes.
-
-### Status Code Choice
-2xx = success. 4xx = client error. 5xx = server error. Never return 200 for a failed operation.
 
 ### Error Format
 One consistent error envelope for all failures. Machine-readable `code` field, human-readable `message`, optional `errors` array for field-level validation details.
@@ -95,7 +85,7 @@ Avoid exposing raw CRUD when the domain has real business operations. Prefer `PO
 - Every status code is intentional and precise.
 - Errors have a machine-readable code the client can branch on.
 - Pagination is consistent across all collection endpoints.
-- Breaking changes require a version bump.
+- Published contract changes have a compatibility or migration plan.
 - The API surface reflects domain language, not table names.
 
 ## Warning Signs

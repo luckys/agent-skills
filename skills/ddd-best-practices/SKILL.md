@@ -4,7 +4,7 @@ description: Use when modeling domain language, subdomains, bounded contexts, ag
 license: MIT
 metadata:
   author: luckys
-  version: "1.1.0"
+  version: "1.1.1"
 ---
 
 # DDD Best Practices
@@ -40,13 +40,10 @@ Use this skill when the main question is how to model a domain, where to draw bo
    - Reference other Aggregates by identity, never by object reference, and make eventual consistency explicit.
    - Check lifecycle, cardinality, contention, and concurrency; table count does not define the consistency boundary.
 
-4. **Model with tactical patterns.**
-   - Entity: has identity that persists over time.
-   - Value Object: defined by its attributes; value equality; immutable by default; no identity.
-   - Domain Service: stateless logic that doesn't belong to any single Entity.
-   - Domain Event: records that something significant happened.
-   - Repository: collection-like access to Aggregates.
-   - Factory: encapsulates complex construction.
+4. **Model the rule at its owner.**
+   - Use a Value Object when value semantics or invariants justify a domain type.
+   - Put a rule on the Aggregate, Entity, or Value Object that owns it. Introduce a Domain Service when the rule has no natural owner.
+   - Verify important transitions with valid and rejected commands. Check that rejection preserves state and pending events, and verify concurrency with real persistence when it determines whether the invariant holds.
 
 5. **Integrate contexts.**
    - Translate at boundaries — never let one context's model pollute another.
