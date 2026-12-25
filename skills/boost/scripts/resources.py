@@ -19,7 +19,7 @@ import tempfile
 import yaml
 import analysis
 
-CLIENTS = {"codex", "opencode", "antigravity"}
+CLIENTS = {"codex", "opencode", "antigravity", "pi"}
 SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".next", ".nuxt", "dist", "build", "target", "vendor", ".cache"}
 NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
 REPOSITORY = Path(__file__).resolve().parents[3]

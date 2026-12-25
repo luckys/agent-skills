@@ -1,10 +1,11 @@
 ---
 name: boost
 description: Use to analyze a project's stack, architecture and delivery lifecycle, discover matching upstream skills through skills.sh, and install them as symbolic links with pnpx skills add.
+disable-model-invocation: true
 license: MIT
 metadata:
   author: luckys
-  version: "1.3.0"
+  version: "1.3.1"
 ---
 
 # Boost

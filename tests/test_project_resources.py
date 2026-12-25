@@ -189,6 +189,39 @@ class ProjectResourcesTest(unittest.TestCase):
             network.assert_not_called()
         self.assertFalse(registry_path.exists())
 
+    def test_pi_client_installs_portable_skills_idempotently_and_preserves_foreign_links(self):
+        foreign = self.project / '.agents/skills/custom-local'
+        foreign.parent.mkdir(parents=True)
+        foreign.symlink_to(self.root / 'external-skill')
+        catalog, _ = resources.catalog(self.registry)
+        selected = {
+            'clients': ['pi'],
+            'resources': [
+                {'id': item['id'], 'reviewed_sha256': item['sha256'], 'reason': 'Pi portable skill discovery'}
+                for item in catalog if item['name'] == 'testing'
+            ],
+        }
+        first = resources.install(self.project, selected, self.registry, True)
+        self.assertEqual(first['plan'][0]['action'], 'create')
+        self.assertEqual((self.project / '.agents/skills/testing').resolve(), self.library / 'skills/testing')
+        second = resources.install(self.project, selected, self.registry, True)
+        self.assertEqual(second['plan'][0]['action'], 'keep')
+        self.assertEqual(os.readlink(foreign), str(self.root / 'external-skill'))
+
+        agent = self.library / 'agents/reviewer.md'
+        agent.parent.mkdir()
+        agent.write_text('---\ndescription: Review\n---\nRead-only review')
+        agent_catalog, _ = resources.catalog(self.registry)
+        incompatible = {
+            'clients': ['pi'],
+            'resources': [
+                {'id': item['id'], 'reviewed_sha256': item['sha256'], 'reason': 'Unsupported native agent'}
+                for item in agent_catalog if item['name'] == 'reviewer'
+            ],
+        }
+        with self.assertRaisesRegex(ValueError, 'No compatible client'):
+            resources.install(self.project, incompatible, self.registry, True)
+
 
 if __name__ == '__main__':
     unittest.main()

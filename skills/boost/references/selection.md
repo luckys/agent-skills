@@ -50,7 +50,7 @@ Selection example:
 
 ```json
 {
-  "clients": ["codex", "opencode", "antigravity"],
+  "clients": ["codex", "opencode", "antigravity", "pi"],
   "resources": [
     {
       "id": "personal:skill:rest-api-best-practices",

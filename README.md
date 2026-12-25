@@ -2,7 +2,7 @@
 
 [![skills.sh](https://skills.sh/b/luckys/agent-skills)](https://skills.sh/luckys/agent-skills)
 
-A curated collection of reusable agent skills for software design, refactoring, and implementation work. Skills activate automatically when a task matches their description — no explicit invocation needed.
+A curated collection of reusable agent skills for software design, refactoring, verification, and implementation work. Compatible clients advertise skill descriptions and load full instructions on demand, or invoke them explicitly (such as `/skill:flow` in Pi).
 
 ## Installation
 
@@ -25,11 +25,12 @@ npx skills add luckys/agent-skills --skill infrastructure-design
 npx skills add luckys/agent-skills --skill tdd-best-practices
 npx skills add luckys/agent-skills --skill fp-best-practices
 npx skills add luckys/agent-skills --skill rest-api-best-practices
+npx skills add luckys/agent-skills --skill data-migration-best-practices
 ```
 
-Run the command from your project root. Claude Code and other supported agents pick up `SKILL.md` files automatically on the next session.
+Run the command from your project root. Compatible clients pick up `SKILL.md` files from `.agents/skills/` on the next session (or `/reload` in Pi).
 
-> Supported agents: Claude Code, Cursor, Codex, GitHub Copilot, Windsurf, Gemini, Cline, and [more](https://www.skills.sh).
+> Supported agents: Pi, OpenCode, Codex, Claude Code, Antigravity CLI, Cursor, GitHub Copilot, Windsurf, Gemini, Cline, and [more](https://www.skills.sh).
 
 ## Available Skills
 
@@ -37,7 +38,7 @@ Run the command from your project root. Claude Code and other supported agents p
 
 Select and install project resources based on repository evidence and the requested work.
 
-Run `$boost` in Codex, or `/boost` in OpenCode and Antigravity CLI, from a fresh session in the project directory.
+Run `/skill:boost` in Pi, `$boost` in Codex, or `/boost` in OpenCode and Antigravity CLI, from a fresh session in the project directory.
 
 - Analyze languages, frameworks, libraries, declared/resolved versions, toolchains, current/desired architecture and the complete delivery lifecycle
 - Search skills.sh with find-skills, checking `luckys/agent-skills` first and using other repositories for gaps or incompatibilities
@@ -50,7 +51,7 @@ Run `$boost` in Codex, or `/boost` in OpenCode and Antigravity CLI, from a fresh
 
 Coordinate software and other deliverables through proportionate discovery, definition, planning, execution, verification, review, delivery, operations, migration, and handoff. Load detailed guidance only for the current kind of work.
 
-Run `$flow` in Codex CLI, or `/flow` in OpenCode, Claude Code, and Antigravity CLI. With no additional instructions, resume the current authorized task through its next coherent unit and verification.
+Run `/skill:flow` in Pi, `$flow` in Codex CLI, or `/flow` in OpenCode, Claude Code, and Antigravity CLI. With no additional instructions, resume the current authorized task through its next coherent unit and verification.
 
 For example:
 
@@ -172,9 +173,19 @@ REST API design guidance for building clean, consistent, and consumer-friendly A
 - Atomic idempotency claims, unknown outcomes, replay authorization, and compatibility
 - Examples in TypeScript (Express, NestJS), Python (FastAPI, DRF), Go (Chi), PHP (Laravel), and Java (Spring Boot)
 
+### data-migration-best-practices
+
+Operational data migration guidance for evolving schemas, storage engines, and persisted domain models safely.
+
+- Snapshot watermarks combined with live Outbox, CDC, or event delta capture
+- Expand-and-contract online schema changes with rolling-deployment compatibility
+- Bounded, idempotent, resumable keyset/range batches and quarantine handling
+- Multi-dimensional reconciliation (availability, counts, identities, checksums, and domain invariants)
+- Cutover gates, observation windows, and forward-repair versus rollback decisions
+
 ## Usage
 
-Skills activate automatically when a task matches their description. No explicit invocation needed.
+Compatible clients load matching skills on demand from their description, or through explicit commands such as `/skill:flow` in Pi (`boost` sets `disable-model-invocation: true` so resource setup runs only when explicitly invoked).
 
 Example prompts that trigger these skills:
 
