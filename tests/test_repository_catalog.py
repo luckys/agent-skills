@@ -92,6 +92,21 @@ class RepositoryCatalogTest(unittest.TestCase):
         self.assertIn('/skill:flow', clients_doc)
         self.assertIn('Pi', verification_doc)
 
+    def test_ci_workflow_is_valid_yaml_and_runs_test_suite(self):
+        workflow_path = ROOT / '.github/workflows/ci.yml'
+        self.assertTrue(workflow_path.is_file(), 'Missing .github/workflows/ci.yml')
+        data = yaml.safe_load(workflow_path.read_text(encoding='utf-8'))
+        self.assertIsInstance(data, dict)
+        self.assertEqual(data.get('permissions'), {'contents': 'read'})
+        verify_job = (data.get('jobs') or {}).get('verify')
+        self.assertIsInstance(verify_job, dict)
+        steps = verify_job.get('steps') or []
+        run_commands = [step.get('run', '') for step in steps if isinstance(step, dict)]
+        self.assertTrue(
+            any('python3 -B -m unittest discover -s tests' in cmd for cmd in run_commands),
+            'CI workflow must run python3 -B -m unittest discover -s tests',
+        )
+
 
 if __name__ == '__main__':
     unittest.main()
