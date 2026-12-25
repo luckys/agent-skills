@@ -61,6 +61,19 @@ class RepositoryCatalogTest(unittest.TestCase):
             True,
             'boost must set disable-model-invocation: true so ordinary sessions do not auto-invoke setup',
         )
+        for manual_skill in ('deterministify', 'create-pull-request'):
+            meta = parse_frontmatter(ROOT / 'skills' / manual_skill / 'SKILL.md')
+            self.assertIs(
+                meta.get('disable-model-invocation'),
+                True,
+                f'{manual_skill} must set disable-model-invocation: true',
+            )
+        create_rule_text = (ROOT / 'skills/create-rule/SKILL.md').read_text(encoding='utf-8').lower()
+        self.assertIn('negative', create_rule_text)
+        self.assertIn('positive', create_rule_text)
+        create_pr_text = (ROOT / 'skills/create-pull-request/SKILL.md').read_text(encoding='utf-8').lower()
+        self.assertIn('draft', create_pr_text)
+        self.assertIn('publish', create_pr_text)
         self.assertEqual(len(readme_headings), len(set(readme_headings)), 'Duplicate skill heading in README.md')
         self.assertEqual(set(readme_headings), seen_names, 'README.md catalog headings must match skills/*')
 

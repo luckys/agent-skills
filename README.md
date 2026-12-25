@@ -26,6 +26,9 @@ npx skills add luckys/agent-skills --skill tdd-best-practices
 npx skills add luckys/agent-skills --skill fp-best-practices
 npx skills add luckys/agent-skills --skill rest-api-best-practices
 npx skills add luckys/agent-skills --skill data-migration-best-practices
+npx skills add luckys/agent-skills --skill create-rule
+npx skills add luckys/agent-skills --skill deterministify
+npx skills add luckys/agent-skills --skill create-pull-request
 ```
 
 Run the command from your project root. Compatible clients pick up `SKILL.md` files from `.agents/skills/` on the next session (or `/reload` in Pi).
@@ -183,9 +186,39 @@ Operational data migration guidance for evolving schemas, storage engines, and p
 - Multi-dimensional reconciliation (availability, counts, identities, checksums, and domain invariants)
 - Cutover gates, observation windows, and forward-repair versus rollback decisions
 
+### create-rule
+
+Turn a concrete bug, review correction, or recurring mistake into an enforceable check verified against positive and negative controls.
+
+- Select the strongest practical layer: type/schema constraint, static/lint/architecture check, or regression test
+- Avoid fragile regular expressions for semantic design judgments
+- Require at least one negative (failing) fixture and one positive (passing) control fixture before closing
+- Keep mandatory checks runnable outside the agent (CLI, `./scripts/verify`, or CI)
+
+### deterministify
+
+Audit repository docs or a targeted directory to convert written conventions and recurring patterns into deterministic checks with a shrinking baseline.
+
+Run `/skill:deterministify docs` in Pi, `$deterministify` in Codex, or `/deterministify` in OpenCode and Antigravity CLI (`disable-model-invocation: true`).
+
+- Start with a narrow scope and separate explicit conventions from inferred patterns
+- Confirm with the maintainer when competing patterns coexist
+- Apply a ratchet baseline for legacy debt so new violations fail immediately
+- Delegate rule validation to `create-rule`
+
+### create-pull-request
+
+Draft an evidence-backed pull request description, verification summary, and review checklist, separating drafting from publishing.
+
+Run `/skill:create-pull-request` in Pi, `$create-pull-request` in Codex, or `/create-pull-request` in OpenCode and Antigravity CLI (`disable-model-invocation: true`).
+
+- Default to draft mode grounded in actual diffs and observed `PASS | FAIL | BLOCKED` verification output
+- Report the verification level achieved (contract, example, property-based, mutation, integration/E2E, or formal check)
+- Require explicit separate authorization before running `git push` or `gh pr create`
+
 ## Usage
 
-Compatible clients load matching skills on demand from their description, or through explicit commands such as `/skill:flow` in Pi (`boost` sets `disable-model-invocation: true` so resource setup runs only when explicitly invoked).
+Compatible clients load matching skills on demand from their description, or through explicit commands such as `/skill:flow` in Pi (`boost`, `deterministify`, and `create-pull-request` set `disable-model-invocation: true` so they run only when explicitly invoked).
 
 Example prompts that trigger these skills:
 
@@ -248,5 +281,7 @@ Skills are synthesized from:
 - Derek Comartin — "CRUD APIs are Poor Design" (codeopinion.com)
 
 Selected operational guidance was also adapted from [Matt Pocock's skills](https://github.com/mattpocock/skills), [Addy Osmani's agent-skills](https://github.com/addyosmani/agent-skills), and [Cursor's pstack skills](https://github.com/cursor/plugins/tree/main/pstack/skills). Each affected skill includes its source links and MIT notices in `references/third-party-notices.md`.
+
+Rule creation, deterministify, and PR drafting workflows were inspired conceptually by [CodelyTV/agent-harness](https://github.com/CodelyTV/agent-harness), adapted for portable Agent Skills clients without client-specific hooks.
 
 The [comparative review](docs/upstream-skill-review.md) explains the overlap, retained and rejected approaches, and validation limits. The [source manifest](docs/upstream-review-sources.json) pins the reviewed revisions and file hashes.
