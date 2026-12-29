@@ -1,52 +1,56 @@
-"""Install reviewed upstream skills through the official skills CLI."""
+"""Install reviewed skills from pinned GitHub registry snapshots.
+
+Community skills come from the midudev/autoskills registry. The user's
+personal luckys/agent-skills source remains prioritized. Downloads are
+verified against reviewed fingerprints and the static security checks in
+guard.py before anything is published to a project.
+"""
 from __future__ import annotations
 
 import json
-import os
 from pathlib import Path
 import re
 import shutil
-import subprocess
+import sys
 import tempfile
 
+sys.dont_write_bytecode = True
+
+import guard
 import resources as r
 import analysis
 
-SOURCES = [('personal', 'luckys/agent-skills', '.', 0)]
+SOURCES = [
+    ('personal', 'luckys/agent-skills', '.', 0),
+    ('autoskills', 'midudev/autoskills', 'packages/autoskills/skills-registry', 10),
+]
 REPO = re.compile(r'^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$')
 
 
 def prepare(registry_path):
-    """Refresh review checkouts; these are never project installation sources."""
+    """Refresh pinned review checkouts for the personal and autoskills sources."""
     with tempfile.TemporaryDirectory(prefix='boost-catalog-') as temporary:
         path = Path(temporary) / 'sources.json'
         r.write_json(path, {'version': 1, 'sources': []})
         for source_id, repository, subdirectory, priority in SOURCES:
-            source = r.fetch_source(repository, path, source_id=source_id, subdirectory=subdirectory)
+            r.fetch_source(repository, path, source_id=source_id, subdirectory=subdirectory)
             current = r.read_json(path)
             current['sources'][-1]['priority'] = priority
             r.write_json(path, current)
         result = r.read_json(path)
     r.write_json(registry_path, result)
     return {'registry': str(registry_path), 'sources': [s['id'] for s in result['sources']],
-            'installation': 'pnpx skills add <repository> --skill <name>'}
-
-
-def command(repository, name, clients):
-    if not REPO.fullmatch(repository) or not r.NAME.fullmatch(name):
-        raise ValueError('Use an upstream owner/repository and a portable skill name.')
-    agents = sorted(set(clients) & {'codex', 'opencode'}) or ['codex']
-    return ['pnpx', 'skills', 'add', repository, '--skill', name, '--agent', *agents, '--yes', '--json']
+            'installation': 'verified registry snapshot'}
 
 
 def cli_lock(project):
     path = project / 'skills-lock.json'
     r.check_parent(path, project)
     if path.is_symlink():
-        raise ValueError('The official skills lock must not be a symlink.')
+        raise ValueError('The skills lock must not be a symlink.')
     data = r.read_json(path) if path.exists() else {'version': 1, 'skills': {}}
     if data.get('version') != 1 or not isinstance(data.get('skills'), dict):
-        raise ValueError('Unsupported official skills lock; preserve it and reconcile manually.')
+        raise ValueError('Unsupported skills lock; preserve it and reconcile manually.')
     return path, data
 
 
@@ -63,7 +67,7 @@ def cache_package(item, stage):
     destination.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='.package-', dir=destination.parent) as temporary:
         prepared = Path(temporary) / 'bundle'
-        shutil.copytree(stage / item['destination'], prepared)
+        shutil.copytree(stage / item['destination'], prepared, symlinks=True, ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo'))
         prepared.rename(destination)
 
 
@@ -100,7 +104,7 @@ def plan(project, selection, registry):
         if path.is_symlink():
             if not old or not old.get('owned') or str(path.resolve()) != str(Path(old['target']).resolve()):
                 raise ValueError(f'Foreign symlink collision: {path}')
-            if old.get('installation') == 'skills-cli' and str(path.resolve()) == str(package_path(item).resolve()) and r.fingerprint(path.resolve(), package_path(item).parent) == item['sha256']:
+            if old.get('installation') in {'skills-cli', 'registry'} and str(path.resolve()) == str(package_path(item).resolve()) and r.fingerprint(path.resolve(), package_path(item).parent) == item['sha256']:
                 action = 'keep'
             else:
                 action = 'replace-owned'
@@ -109,52 +113,62 @@ def plan(project, selection, registry):
                 raise ValueError(f'Existing user file collision: {path}')
             actual = r.fingerprint(path, project)
             registered = official_lock['skills'].get(item['name'], {}).get('source') == repository
-            managed = old and old.get('installation') == 'skills-cli'
+            managed = old and old.get('installation') in {'skills-cli', 'registry'}
             if managed and old.get('owned') and actual == old['sha256']:
                 action = 'replace-owned'
             else:
                 raise ValueError(f'Existing or user-modified skill collision: {path}')
         recorded_source = official_lock['skills'].get(item['name'], {}).get('source')
-        if old and old.get('installation') == 'skills-cli' and recorded_source != old.get('repository'):
-            raise ValueError(f'User changed the official CLI source record: {item["name"]}')
+        if old and old.get('installation') in {'skills-cli', 'registry'} and recorded_source != old.get('repository'):
+            raise ValueError(f'User changed the registry source record: {item["name"]}')
         if recorded_source and recorded_source != repository and not (old and old.get('owned')):
-            raise ValueError(f'Official lock source collision: {item["name"]}')
+            raise ValueError(f'Registry lock source collision: {item["name"]}')
         selected.append({**item, 'destination': destination, 'target': str(package_path(item)), 'source_root': str(package_path(item).parent),
-                         'review_source': item['path'], 'installation': 'skills-cli', 'reason': entry['reason'],
+                         'review_source': item['path'], 'installation': 'registry', 'reason': entry['reason'],
                          'discovery': entry.get('discovery', {}),
-                         'owned': is_owned, 'action': action, 'command': command(repository, item['name'], clients)})
+                         'owned': is_owned, 'action': action})
     facts = r.inspect_project(project)
     review = analysis.validate_coverage(project, facts, selection, selected, previous, r.fingerprint)
     return {'project': str(project), 'plan': selected, 'review': review, 'warnings': warnings}, lock_path, previous
 
 
 def download(item, stage):
-    completed = subprocess.run(item['command'], cwd=stage, stdin=subprocess.DEVNULL,
-                               capture_output=True, text=True, timeout=120)
-    if completed.returncode:
-        raise ValueError(f'Official CLI installation failed for {item["repository"]}:{item["name"]} (exit {completed.returncode}); no project resources changed.')
+    source = Path(item['review_source'])
+    if not source.is_dir() or source.is_symlink():
+        raise ValueError(f'Registry installation failed for {item["repository"]}:{item["name"]}: missing reviewed source.')
+    destination = stage / item['destination']
+    destination.parent.mkdir(parents=True, exist_ok=True)
     try:
-        receipts = json.loads(completed.stdout)
-    except ValueError as exc:
-        raise ValueError('The official CLI did not return JSON installation receipts.') from exc
-    if not isinstance(receipts, list) or not any(entry.get('name') == item['name'] and entry.get('status') == 'installed' for entry in receipts):
-        raise ValueError(f'The official CLI did not install {item["name"]}.')
-    bundle = stage / item['destination']
-    if bundle.is_symlink() or not bundle.is_dir() or r.fingerprint(bundle, stage) != item['sha256']:
+        shutil.copytree(source, destination, symlinks=True, ignore=shutil.ignore_patterns('__pycache__', '*.pyc', '*.pyo'))
+    except OSError as exc:
+        raise ValueError(f'Registry installation failed for {item["repository"]}:{item["name"]}: {exc}') from exc
+    issues = guard.validate_skill(destination)
+    if issues:
+        raise ValueError(f'Static security check failed for {item["name"]}: {"; ".join(issues)}')
+    if r.fingerprint(destination, stage) != item['sha256']:
         raise ValueError(f'Upstream content changed since review: {item["id"]}. Refresh and review before retrying.')
     _, metadata = cli_lock(stage)
-    if metadata['skills'].get(item['name'], {}).get('source') != item['repository']:
-        raise ValueError('The official CLI receipt has an unexpected repository source.')
-    return metadata['skills'][item['name']]
+    receipt = {
+        'source': item['repository'],
+        'sourceType': 'registry',
+        'skillPath': item.get('upstream_skill_path') or f'{item["repository"]}/{item["name"]}',
+        'revision': item['revision'],
+        'computedHash': item['sha256'],
+    }
+    if item.get('upstream_repository'):
+        receipt['upstreamSource'] = item['upstream_repository']
+    if item.get('upstream_revision'):
+        receipt['upstreamRevision'] = item['upstream_revision']
+    metadata['skills'][item['name']] = receipt
+    r.write_json(stage / 'skills-lock.json', metadata)
+    return receipt
 
 
 def install(project, selection, registry, apply=False):
     preview, _, _ = plan(project, selection, registry)
     if not apply:
         return {**preview, 'apply': False}
-    if not shutil.which('pnpx'):
-        raise ValueError('pnpx is required to install upstream skills.')
-    with tempfile.TemporaryDirectory(prefix='boost-official-') as temporary:
+    with tempfile.TemporaryDirectory(prefix='boost-registry-') as temporary:
         stage = Path(temporary)
         receipts = {}
         for item in preview['plan']:
@@ -218,11 +232,11 @@ def remove(project, lock_path, lock, apply=False):
             continue
         path = project / item['destination']
         r.check_parent(path, project)
-        if item.get('installation') == 'skills-cli':
+        if item.get('installation') in {'skills-cli', 'registry'}:
             if not path.is_symlink() or str(path.resolve()) != str(Path(item['target']).resolve()) or not path.is_dir() or r.fingerprint(path.resolve(), Path(item['source_root'])) != item['sha256']:
                 raise ValueError(f'User changed upstream skill; will not remove it: {path}')
             if official_lock['skills'].get(item['name'], {}).get('source') != item['repository']:
-                raise ValueError(f'Official CLI source changed; preserve it: {item["name"]}')
+                raise ValueError(f'Registry source changed; preserve it: {item["name"]}')
         elif not path.is_symlink() or str(path.resolve()) != str(Path(item['target']).resolve()):
             raise ValueError(f'User changed managed link; will not remove it: {path}')
         planned.append((path, item))
@@ -236,7 +250,7 @@ def remove(project, lock_path, lock, apply=False):
                     backup = Path(temporary) / str(index)
                     path.rename(backup)
                     moved.append((path, backup))
-                    if item.get('installation') == 'skills-cli':
+                    if item.get('installation') in {'skills-cli', 'registry'}:
                         official_lock['skills'].pop(item['name'], None)
                 r.write_json(official_path, official_lock)
                 updated = {**lock, 'resources': [item for item in lock['resources'] if not item.get('owned')]}

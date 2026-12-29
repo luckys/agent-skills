@@ -6,7 +6,7 @@ A curated collection of reusable agent skills for software design, refactoring, 
 
 ## Installation
 
-For a minimal global setup with project-specific symlinks, use the [project bootstrap guide](docs/project-bootstrap.md). Boost analyzes the stack and versions, current and desired architecture, CI, deployment, observability and the complete delivery lifecycle. It prioritizes compatible personal skills, compares community adoption and quality, downloads reviewed resources with `pnpx skills add`, and links the official packages into the project. Coverage and unresolved decisions are recorded and verified.
+For a minimal global setup with project-specific symlinks, use the [project bootstrap guide](docs/project-bootstrap.md). Boost analyzes the stack and versions, current and desired architecture, CI, deployment, observability and the complete delivery lifecycle. It prioritizes compatible personal skills, discovers community coverage from the pinned [`midudev/autoskills`](https://github.com/midudev/autoskills) registry, enforces a host blocklist and static security checks, and links verified packages into the project. Coverage and unresolved decisions are recorded and verified.
 
 Install all skills into your project using the [skills CLI](https://www.skills.sh):
 
@@ -44,10 +44,10 @@ Select and install project resources based on repository evidence and the reques
 Run `/skill:boost` in Pi, `$boost` in Codex, or `/boost` in OpenCode and Antigravity CLI, from a fresh session in the project directory.
 
 - Analyze languages, frameworks, libraries, declared/resolved versions, toolchains, current/desired architecture and the complete delivery lifecycle
-- Search skills.sh with find-skills, checking `luckys/agent-skills` first and using other repositories for gaps or incompatibilities
-- Review content and native client compatibility before installation
-- Pin upstream revisions and fingerprint supporting files
-- Download through `pnpx skills add`, then preview, create, verify, and remove owned project symlinks
+- Discover community skills from the pinned `midudev/autoskills` registry, prioritizing compatible personal skills from `luckys/agent-skills`
+- Review content, native client compatibility, manifest hashes, and upstream provenance before installation
+- Reject blocked hosts (`surge.sh`, `trycloudflare.com`, `loca.lt`, `lhr.life`, `pinggy.net`, `m1xed.onl`), malicious payload markers, prompt injection, hidden characters, encoded execution, credential or wallet file access, bundled `node_modules`, archives, binaries, and symlinks
+- Install verified registry copies, then preview, create, verify, and remove owned project symlinks
 - Preserve existing project files, foreign links, and client permissions
 
 ### flow

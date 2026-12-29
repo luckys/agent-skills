@@ -1,7 +1,6 @@
 import json
 from pathlib import Path
 import shutil
-import subprocess
 import sys
 import tempfile
 import unittest
@@ -26,17 +25,11 @@ class OfficialInstallTest(unittest.TestCase):
         self.cache.start()
         self.addCleanup(self.cache.stop)
         self.skill('testing')
-        self.cli = patch.object(official.subprocess, 'run', side_effect=self.fake_cli)
-        self.run = self.cli.start()
-        self.addCleanup(self.cli.stop)
-        self.which = patch.object(official.shutil, 'which', return_value='/usr/bin/pnpx')
-        self.which.start()
-        self.addCleanup(self.which.stop)
 
-    def skill(self, name):
+    def skill(self, name, body='Body'):
         folder = self.library / name
-        folder.mkdir(parents=True)
-        (folder / 'SKILL.md').write_text(f'---\nname: {name}\ndescription: Test guidance\n---\nBody\n')
+        folder.mkdir(parents=True, exist_ok=True)
+        (folder / 'SKILL.md').write_text(f'---\nname: {name}\ndescription: Test guidance\n---\n{body}\n')
         return folder
 
     def selection(self, *names):
@@ -50,27 +43,12 @@ class OfficialInstallTest(unittest.TestCase):
             {'id': item['id'], 'reviewed_sha256': item['sha256'], 'reason': 'Observed project evidence'}
             for item in items if item['name'] in names]}
 
-    def fake_cli(self, args, cwd, **kwargs):
-        self.assertEqual(args[:3], ['pnpx', 'skills', 'add'])
-        self.assertIn(args[3], ['luckys/agent-skills', 'anthropics/skills'])
-        self.assertNotIn('--global', args)
-        name = args[args.index('--skill') + 1]
-        stage = Path(cwd)
-        destination = stage / '.agents/skills' / name
-        destination.parent.mkdir(parents=True, exist_ok=True)
-        source = next(s for s in self.registry['sources'] if s['repository'] == args[3])
-        shutil.copytree(Path(source['path']) / name, destination)
-        _, lock = official.cli_lock(stage)
-        lock['skills'][name] = {'source': args[3], 'sourceType': 'github', 'computedHash': 'cli-receipt'}
-        r.write_json(stage / 'skills-lock.json', lock)
-        return subprocess.CompletedProcess(args, 0, json.dumps([{'name': name, 'status': 'installed'}]), '')
-
-    def test_preview_then_official_install_is_portable_and_idempotent(self):
+    def test_preview_then_registry_install_is_portable_and_idempotent(self):
         selected = self.selection('testing')
         preview = official.install(self.project, selected, self.registry)
         self.assertEqual(list(self.project.iterdir()), [])
-        self.assertEqual(preview['plan'][0]['command'][:4], ['pnpx', 'skills', 'add', 'luckys/agent-skills'])
-        self.run.assert_not_called()
+        self.assertEqual(preview['plan'][0]['name'], 'testing')
+        self.assertNotIn('command', preview['plan'][0])
         official.install(self.project, selected, self.registry, True)
         destination = self.project / '.agents/skills/testing'
         self.assertTrue(destination.is_dir())
@@ -80,55 +58,55 @@ class OfficialInstallTest(unittest.TestCase):
         self.assertTrue(r.doctor(self.project)['ok'])
         self.assertEqual(r.read_json(self.project / 'skills-lock.json')['skills']['testing']['source'], 'luckys/agent-skills')
 
-    def test_second_run_reuses_official_copy_without_download(self):
+    def test_second_run_reuses_registry_copy_without_download(self):
         selected = self.selection('testing')
         official.install(self.project, selected, self.registry, True)
-        self.run.reset_mock()
-        result = official.install(self.project, selected, self.registry, True)
+        with patch.object(official.shutil, 'copytree', wraps=shutil.copytree) as copy:
+            result = official.install(self.project, selected, self.registry, True)
         self.assertEqual(result['plan'][0]['action'], 'keep')
-        self.run.assert_not_called()
+        copy.assert_not_called()
 
     def test_unpublished_local_skill_is_not_an_install_source(self):
         self.registry['sources'][0].pop('repository')
         with self.assertRaisesRegex(ValueError, 'upstream repository'):
             official.install(self.project, self.selection('testing'), self.registry, True)
-        self.run.assert_not_called()
         self.assertEqual(list(self.project.iterdir()), [])
 
     def test_local_link_command_refuses_portable_skills(self):
-        with self.assertRaisesRegex(ValueError, 'pnpx skills add'):
+        with self.assertRaisesRegex(ValueError, 'midudev/autoskills'):
             r.native_only(self.selection('testing'), self.registry)
 
     def test_user_file_collision_aborts_before_download(self):
         path = self.project / '.agents/skills/testing'
         path.mkdir(parents=True)
         (path / 'work.txt').write_text('User work')
-        with self.assertRaisesRegex(ValueError, 'collision'):
-            official.install(self.project, self.selection('testing'), self.registry, True)
-        self.run.assert_not_called()
+        with patch.object(official.shutil, 'copytree', wraps=shutil.copytree) as copy:
+            with self.assertRaisesRegex(ValueError, 'collision'):
+                official.install(self.project, self.selection('testing'), self.registry, True)
+        copy.assert_not_called()
         self.assertEqual((path / 'work.txt').read_text(), 'User work')
 
     def test_upstream_drift_during_download_does_not_publish(self):
-        original = self.fake_cli
-        def changed(args, cwd, **kwargs):
-            result = original(args, cwd, **kwargs)
-            name = args[args.index('--skill') + 1]
-            (Path(cwd) / '.agents/skills' / name / 'SKILL.md').write_text('Unreviewed upstream change')
+        original = shutil.copytree
+        def changed(source, destination, *args, **kwargs):
+            result = original(source, destination, *args, **kwargs)
+            (Path(destination) / 'SKILL.md').write_text('Unreviewed upstream change')
             return result
-        self.run.side_effect = changed
-        with self.assertRaisesRegex(ValueError, 'since review'):
-            official.install(self.project, self.selection('testing'), self.registry, True)
+        with patch.object(official.shutil, 'copytree', side_effect=changed):
+            with self.assertRaisesRegex(ValueError, 'since review'):
+                official.install(self.project, self.selection('testing'), self.registry, True)
         self.assertEqual(list(self.project.iterdir()), [])
 
     def test_failed_second_download_does_not_install_first(self):
         self.skill('writing')
-        original = self.fake_cli
-        def fail(args, cwd, **kwargs):
-            if 'writing' in args: return subprocess.CompletedProcess(args, 1, '', 'Failure')
-            return original(args, cwd, **kwargs)
-        self.run.side_effect = fail
-        with self.assertRaisesRegex(ValueError, 'installation failed'):
-            official.install(self.project, self.selection('testing', 'writing'), self.registry, True)
+        original = shutil.copytree
+        def fail(source, destination, *args, **kwargs):
+            if Path(source).name == 'writing':
+                raise OSError('Failure')
+            return original(source, destination, *args, **kwargs)
+        with patch.object(official.shutil, 'copytree', side_effect=fail):
+            with self.assertRaisesRegex(ValueError, 'installation failed'):
+                official.install(self.project, self.selection('testing', 'writing'), self.registry, True)
         self.assertEqual(list(self.project.iterdir()), [])
 
     def test_manifest_failure_restores_owned_legacy_link_and_both_locks(self):
@@ -147,7 +125,7 @@ class OfficialInstallTest(unittest.TestCase):
         self.assertEqual((self.project / '.agents/resource-lock.json').read_bytes(), old_lock)
         self.assertFalse((self.project / 'skills-lock.json').exists())
 
-    def test_owned_official_copy_is_removed_but_unrelated_cli_entry_survives(self):
+    def test_owned_registry_copy_is_removed_but_unrelated_lock_entry_survives(self):
         official.install(self.project, self.selection('testing'), self.registry, True)
         lock = r.read_json(self.project / 'skills-lock.json')
         lock['skills']['user-skill'] = {'source': 'other/repo'}
@@ -173,27 +151,29 @@ class OfficialInstallTest(unittest.TestCase):
         selected['omissions']['frontend-design'] = 'User explicitly requests only a backend change in this monorepo.'
         official.install(self.project, selected, self.registry)
 
-    def test_react_vue_and_plain_html_recommend_the_official_design_skill(self):
+    def test_react_vue_and_plain_html_recommend_frontend_design_from_autoskills(self):
         for dependency in ['react', 'vue', 'nuxt', 'next', 'svelte', 'astro']:
             with self.subTest(dependency=dependency):
                 (self.project / 'package.json').write_text(json.dumps({'peerDependencies': {dependency: '*'}}))
                 facts = r.inspect_project(self.project)
-                self.assertEqual(facts['recommended_skills'][0]['repository'], 'anthropics/skills')
+                self.assertEqual(facts['recommended_skills'][0]['repository'], 'midudev/autoskills')
                 self.assertEqual(facts['recommended_skills'][0]['skill'], 'frontend-design')
         (self.project / 'package.json').unlink()
         (self.project / 'index.html').write_text('<main>Interface</main>')
         self.assertTrue(r.inspect_project(self.project)['frontend']['detected'])
 
-    def test_ui_design_installs_from_anthropic_alongside_a_personal_skill(self):
-        source = self.root / 'anthropic/frontend-design'
+    def test_ui_design_installs_from_autoskills_alongside_a_personal_skill(self):
+        registry = self.root / 'autoskills-registry'
+        source = registry / 'frontend-design'
         source.mkdir(parents=True)
         (source / 'SKILL.md').write_text('---\nname: frontend-design\ndescription: Design interfaces\n---\nDesign guidance\n')
-        self.registry['sources'].append({'id': 'anthropics', 'repository': 'anthropics/skills', 'path': str(source.parent)})
+        self.registry['sources'].append({'id': 'autoskills', 'repository': 'midudev/autoskills', 'path': str(registry), 'priority': 10})
         (self.project / 'package.json').write_text(json.dumps({'dependencies': {'vue': '^3.0.0'}}))
         official.install(self.project, self.selection('testing', 'frontend-design'), self.registry, True)
-        self.assertEqual([call.args[0][3] for call in self.run.call_args_list], ['anthropics/skills', 'luckys/agent-skills'])
         self.assertTrue(r.doctor(self.project)['ok'])
-        self.assertEqual(r.read_json(self.project / 'skills-lock.json')['skills']['frontend-design']['source'], 'anthropics/skills')
+        lock = r.read_json(self.project / 'skills-lock.json')['skills']
+        self.assertEqual(lock['frontend-design']['source'], 'midudev/autoskills')
+        self.assertEqual(lock['testing']['source'], 'luckys/agent-skills')
 
     def test_inventory_reports_languages_toolchains_and_resolved_versions(self):
         (self.project / 'package.json').write_text(json.dumps({'dependencies': {'vue': '^3.5.0'}, 'engines': {'node': '>=22'}, 'packageManager': 'pnpm@12.11.2'}))
@@ -207,21 +187,23 @@ class OfficialInstallTest(unittest.TestCase):
         self.assertEqual(facts['toolchains']['.nvmrc'], '22.6.0')
         self.assertEqual(facts['toolchains']['package.json']['packageManager'], 'pnpm@12.11.2')
 
-    def test_prepare_starts_with_only_the_official_personal_repository(self):
+    def test_prepare_fetches_personal_and_autoskills_sources(self):
         destination = self.root / 'official-catalog.json'
+        calls = []
         def fetched(repository, path, **kwargs):
-            source = {'id': kwargs['source_id'], 'repository': repository, 'path': str(self.library), 'revision': 'a' * 40}
+            calls.append((repository, kwargs['source_id'], kwargs['subdirectory']))
+            source = {'id': kwargs['source_id'], 'repository': repository, 'path': str(self.library),
+                      'revision': 'a' * 40, 'subdirectory': kwargs['subdirectory']}
             current = r.read_json(path)
             current['sources'].append(source)
             r.write_json(path, current)
             return source
-        with patch.object(r, 'fetch_source', side_effect=fetched) as fetch, patch.object(r, 'load_registry', side_effect=AssertionError('Local catalogs must not be read')):
+        with patch.object(r, 'fetch_source', side_effect=fetched), patch.object(r, 'load_registry', side_effect=AssertionError('Local catalogs must not be read')):
             official.prepare(destination)
-        self.assertEqual(fetch.call_count, 1)
-        self.assertEqual(fetch.call_args.args[0], 'luckys/agent-skills')
-        source = r.read_json(destination)['sources'][0]
-        self.assertEqual(source['priority'], 0)
-        self.assertEqual(source['repository'], 'luckys/agent-skills')
+        self.assertEqual(calls, [('luckys/agent-skills', 'personal', '.'), ('midudev/autoskills', 'autoskills', 'packages/autoskills/skills-registry')])
+        sources = r.read_json(destination)['sources']
+        self.assertEqual([source['priority'] for source in sources], [0, 10])
+        self.assertEqual([source['repository'] for source in sources], ['luckys/agent-skills', 'midudev/autoskills'])
 
     def test_personal_catalog_is_ranked_before_a_community_equivalent(self):
         self.registry['sources'][0]['priority'] = 0
@@ -244,7 +226,6 @@ class OfficialInstallTest(unittest.TestCase):
         selected.pop('omissions')
         with self.assertRaisesRegex(ValueError, 'Missing capability coverage: drizzle'):
             official.install(self.project, selected, self.registry, True)
-        self.run.assert_not_called()
         self.assertFalse((self.project / '.agents').exists())
 
     def test_retained_skill_can_cover_tooling_but_changed_content_cannot(self):
@@ -294,9 +275,13 @@ class OfficialInstallTest(unittest.TestCase):
         self.assertFalse(result['ok'])
         self.assertIn('stack/version evidence changed', result['issues'][0])
 
-    def test_owner_search_and_missing_catalog_never_use_a_local_working_copy(self):
-        self.assertEqual(r.search_command('oop', 'luckys'), ['pnpx', 'skills', 'find', 'oop', '--owner', 'luckys'])
+    def test_search_uses_the_local_catalog_and_owner_filter(self):
+        result = r.search_resources(self.registry, 'testing', 'luckys')
+        self.assertEqual(result['matching'], 1)
+        self.assertEqual(result['resources'][0]['name'], 'testing')
+        self.assertEqual(result['resources'][0]['repository'], 'luckys/agent-skills')
         self.assertEqual(r.load_registry(self.root / 'missing-catalog.json')['sources'], [])
+        self.assertFalse(hasattr(r, 'search_command'))
 
 
 if __name__ == '__main__': unittest.main()

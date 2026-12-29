@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import argparse
-from datetime import datetime, timezone
 from contextlib import contextmanager
 import fcntl
 import hashlib
@@ -16,14 +15,19 @@ import subprocess
 import sys
 import tempfile
 
+sys.dont_write_bytecode = True
+
 import yaml
 import analysis
+import guard
 
 CLIENTS = {"codex", "opencode", "antigravity", "pi"}
 SKIP = {".git", "node_modules", ".venv", "venv", "__pycache__", ".next", ".nuxt", "dist", "build", "target", "vendor", ".cache"}
 NAME = re.compile(r"^[a-z0-9]+(?:-[a-z0-9]+)*$")
+REGISTRY_NAME = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$")
 REPOSITORY = Path(__file__).resolve().parents[3]
 DATA = Path(os.environ.get("XDG_DATA_HOME", str(Path.home() / ".local/share"))) / "agent-resources"
+AUTOSKILLS_MANIFEST = 'index.json'
 REGISTRY = Path.home() / ".agents/resource-sources.json"
 REMOTE_REGISTRY = DATA / 'remote-sources.json'
 UI_FRAMEWORKS = {'react', 'react-dom', 'next', 'vue', 'nuxt', 'svelte', '@sveltejs/kit',
@@ -99,34 +103,72 @@ def load_registry(path):
     return {"version": 1, "sources": []}
 
 
-def search_command(query, owner=None):
-    command = ['pnpx', 'skills', 'find', query]
-    if owner:
-        if not re.fullmatch(r'[A-Za-z0-9-]+', owner):
-            raise ValueError('Use a valid GitHub owner for the skills.sh search.')
-        command.extend(['--owner', owner])
-    return command
+def manifest_entries(root):
+    """Return the autoskills registry manifest when the source has one."""
+    manifest_path = root / AUTOSKILLS_MANIFEST
+    if not manifest_path.is_file():
+        return None
+    data = read_json(manifest_path)
+    if not isinstance(data, dict) or data.get('version') != 1 or not isinstance(data.get('skills'), dict):
+        raise ValueError('Unsupported autoskills registry manifest')
+    return data['skills']
 
 
-def search_results(query, owner=None):
-    """Keep the directory's displayed counts; rounded installs are not downloads."""
-    completed = subprocess.run(search_command(query, owner), check=True, timeout=60,
-                               stdin=subprocess.DEVNULL, capture_output=True, text=True)
-    output = re.sub(r'\x1b\[[0-9;]*m', '', completed.stdout)
-    entries = []
-    observed = datetime.now(timezone.utc).isoformat()
-    lines = output.splitlines()
-    for index, line in enumerate(lines):
-        match = re.fullmatch(r'([A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+)@([A-Za-z0-9_.-]+)\s+([\d.,]+[KMkm]?) installs\s*', line.strip())
-        if not match:
+def verify_manifest_skill(root, name, entry):
+    """Verify the registry manifest file list and per-file SHA-256 hashes."""
+    issues = []
+    folder = root / name
+    if not REGISTRY_NAME.fullmatch(name):
+        return [f'Invalid skill name in registry manifest: {name}']
+    if not folder.is_dir() or not (folder / 'SKILL.md').is_file():
+        return [f'Missing skill folder or SKILL.md for {name}']
+    files = entry.get('files')
+    hashes = entry.get('sha256')
+    if not isinstance(files, list) or 'SKILL.md' not in files:
+        issues.append('Registry entry must list SKILL.md')
+        files = []
+    if not isinstance(hashes, dict):
+        issues.append('Registry entry must include SHA-256 hashes')
+        hashes = {}
+    listed = set(files)
+    actual = {str(p.relative_to(folder)) for p in folder.rglob('*') if p.is_file() and not p.is_symlink()}
+    missing = sorted(listed - actual)
+    extra = sorted(actual - listed)
+    if missing:
+        issues.append(f'Missing manifest files: {", ".join(missing[:3])}')
+    if extra:
+        issues.append(f'Unlisted files in skill package: {", ".join(extra[:3])}')
+    for relative, expected in sorted(hashes.items()):
+        if relative not in listed:
+            issues.append(f'Hash listed for unmanifested file: {relative}')
             continue
-        url = re.search(r'https://(?:www\.)?skills\.sh/[^\s]+', lines[index + 1]) if index + 1 < len(lines) else None
-        entries.append({'repository': match[1], 'skill': match[2], 'installs_display': match[3],
-                        'url': url[0] if url else f'https://skills.sh/{match[1]}/{match[2]}',
-                        'observed_at': observed, 'downloads': None,
-                        'downloads_reason': 'The directory search publishes installs, not download counts.'})
-    return {'query': query, 'owner': owner, 'results': entries,
-            'warnings': [] if entries else ['No structured results parsed; inspect the CLI output or skills.sh directly.']}
+        candidate = folder / relative
+        if not inside(candidate, folder) or not candidate.is_file() or candidate.is_symlink():
+            issues.append(f'Invalid manifest file: {relative}')
+            continue
+        actual_hash = hashlib.sha256(candidate.read_bytes()).hexdigest()
+        if actual_hash != expected:
+            issues.append(f'Hash mismatch for {relative}')
+    return issues
+
+
+def search_resources(registry, query, owner=None, limit=25):
+    """Search the local pinned catalog without network access."""
+    items, warnings = catalog(registry)
+    terms = [term for term in query.lower().split() if term]
+    matches = []
+    for item in items:
+        haystack = ' '.join(str(item.get(field, '')) for field in (
+            'name', 'description', 'source', 'repository', 'upstream_repository')).lower()
+        if not all(term in haystack for term in terms):
+            continue
+        if owner:
+            repositories = [item.get('repository') or '', item.get('upstream_repository') or '']
+            if not any(repo.split('/', 1)[0].lower() == owner.lower() for repo in repositories if repo):
+                continue
+        matches.append(item)
+    return {'query': query, 'owner': owner, 'matching': len(matches),
+            'resources': matches[:max(limit, 0)], 'warnings': warnings}
 
 
 def catalog(registry):
@@ -137,6 +179,39 @@ def catalog(registry):
         root = Path(source["path"]).expanduser().resolve()
         if not root.is_dir():
             warnings.append(f"Source unavailable: {source['id']} ({root})")
+            continue
+        try:
+            manifest = manifest_entries(root)
+        except (ValueError, OSError, json.JSONDecodeError) as exc:
+            warnings.append(f"{source['id']}: invalid registry manifest: {exc}")
+            continue
+        if manifest is not None:
+            for name, entry in sorted(manifest.items()):
+                try:
+                    folder = root / name
+                    manifest_issues = verify_manifest_skill(root, name, entry)
+                    if manifest_issues:
+                        raise ValueError('; '.join(manifest_issues))
+                    issues = guard.validate_skill(folder)
+                    if issues:
+                        raise ValueError('; '.join(issues))
+                    meta = frontmatter(folder / 'SKILL.md')
+                    if not REGISTRY_NAME.fullmatch(name) or not meta.get('description'):
+                        raise ValueError("Invalid registry resource name or skill description")
+                    review = entry.get('review') or {}
+                    security = entry.get('securityCheck') or {}
+                    resources.append({
+                        'id': f"{source['id']}:skill:{name}", 'name': name, 'kind': 'skill', 'format': 'skill',
+                        'description': str(meta.get('description', name)), 'path': str(folder),
+                        'source_root': str(root), 'source': source['id'], 'revision': source.get('revision', 'local'),
+                        'repository': source.get('repository'), 'priority': source.get('priority', 10),
+                        'clients': formats['skill'], 'sha256': fingerprint(folder, root),
+                        'upstream_repository': entry.get('source'), 'upstream_revision': entry.get('commitSha'),
+                        'upstream_skill_path': entry.get('skillPath'),
+                        'review_status': review.get('status'), 'security_status': security.get('status'),
+                    })
+                except (ValueError, OSError, yaml.YAMLError) as exc:
+                    warnings.append(f"{source['id']}:{name}: {exc}")
             continue
         candidates = [(p, "skill", "skill") for p in root.rglob("SKILL.md") if not any(part in SKIP for part in p.relative_to(root).parts)]
         directories = [(source.get("agent_directory", "agents"), "agent", source.get("agent_format", "claude-agent")),
@@ -156,6 +231,9 @@ def catalog(registry):
                 if not NAME.fullmatch(name) or len(name) > 64 or (kind == "skill" and not meta.get("description")):
                     raise ValueError("Invalid portable resource name or skill description")
                 target = path.parent if kind == "skill" else path
+                issues = guard.validate_skill(target)
+                if issues:
+                    raise ValueError('; '.join(issues))
                 rid = f"{source['id']}:{kind}:{name}"
                 if rid in seen:
                     rid = f"{rid}:{format_name}"
@@ -228,7 +306,8 @@ def frontend_facts(facts):
     ui_files = any(extensions.get(suffix) for suffix in ['.vue', '.svelte', '.jsx', '.tsx', '.astro', '.html'])
     facts['frontend'] = {'packages': packages, 'detected': bool(packages or ui_files)}
     facts['languages'] = sorted({LANGUAGES[suffix] for suffix in facts['extensions'] if suffix in LANGUAGES})
-    facts['recommended_skills'] = [{'repository': 'anthropics/skills', 'skill': 'frontend-design',
+    facts['recommended_skills'] = [{'repository': 'midudev/autoskills', 'skill': 'frontend-design',
+                                   'upstream_repository': 'anthropics/skills',
                                    'reason': 'Detected UI framework dependencies or user-facing component files.'}] if packages or ui_files else []
     return facts
 
@@ -416,7 +495,7 @@ def doctor(project):
     for item in lock['resources']:
         dest = project / item['destination']
         check_parent(dest, project)
-        if item.get('installation') == 'skills-cli':
+        if item.get('installation') in {'skills-cli', 'registry'}:
             try:
                 from official import cli_lock
                 _, official = cli_lock(project)
@@ -424,8 +503,10 @@ def doctor(project):
                     issues.append(f'Missing or modified upstream skill: {item["destination"]}')
                 elif fingerprint(dest.resolve(), Path(item['source_root'])) != item['sha256']:
                     issues.append(f'Content changed since review: {item["id"]}')
+                else:
+                    issues.extend(f'Static check failed for {item["name"]}: {problem}' for problem in guard.validate_skill(dest.resolve()))
                 if official['skills'].get(item['name'], {}).get('source') != item['repository']:
-                    issues.append(f'Official CLI source changed or missing: {item["name"]}')
+                    issues.append(f'Registry source changed or missing: {item["name"]}')
             except (ValueError, OSError) as exc:
                 issues.append(str(exc))
             continue
@@ -462,7 +543,7 @@ def uninstall(project, apply=False):
 
 def _uninstall(project, apply=False):
     path, lock = project_lock(project)
-    if any(item.get('installation') == 'skills-cli' for item in lock['resources']):
+    if any(item.get('installation') in {'skills-cli', 'registry'} for item in lock['resources']):
         from official import remove
         return remove(project, path, lock, apply)
     planned = []
@@ -492,6 +573,8 @@ def _uninstall(project, apply=False):
 def fetch_source(repository, registry_path, ref=None, source_id=None, subdirectory=None):
     if not re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', repository):
         raise ValueError('Use a public GitHub owner/repository without embedded credentials.')
+    if guard.host_blocked(repository):
+        raise ValueError('Blocked host in repository source.')
     if ref and not re.fullmatch(r'[a-fA-F0-9]{40}', ref):
         raise ValueError('An explicit revision must be a full 40-character commit SHA.')
     source_id = source_id or repository.lower().replace('/', '-')
@@ -515,7 +598,7 @@ def fetch_source(repository, registry_path, ref=None, source_id=None, subdirecto
     DATA.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(prefix='fetch-', dir=DATA) as temporary:
         checkout = Path(temporary) / 'repo'
-        subprocess.run(['git', '-c', 'core.hooksPath=/dev/null', 'clone', '--quiet', '--depth', '1', f'https://github.com/{repository}.git', str(checkout)], check=True, timeout=120)
+        subprocess.run(['git', '-c', 'core.hooksPath=/dev/null', 'clone', '--quiet', '--depth', '1', f'https://{guard.ALLOWED_SOURCE_HOST}/{repository}.git', str(checkout)], check=True, timeout=120)
         if ref:
             subprocess.run(['git', '-c', 'core.hooksPath=/dev/null', '-C', str(checkout), 'fetch', '--quiet', '--depth', '1', 'origin', ref], check=True, timeout=120)
             subprocess.run(['git', '-c', 'core.hooksPath=/dev/null', '-C', str(checkout), 'checkout', '--quiet', '--detach', 'FETCH_HEAD'], check=True, timeout=30)
@@ -548,8 +631,9 @@ def main():
     child.add_argument('--limit', type=int, default=25)
     child = commands.add_parser('search')
     child.add_argument('query')
-    child.add_argument('--owner', help='Restrict skills.sh search to this GitHub owner.')
-    child.add_argument('--json', action='store_true', help='Return dated adoption metrics and directory URLs.')
+    child.add_argument('--owner', help='Restrict catalog search to this GitHub owner.')
+    child.add_argument('--limit', type=int, default=25)
+    child.add_argument('--json', action='store_true', help='Accepted for compatibility; output is always JSON.')
     commands.add_parser('prepare')
     child = commands.add_parser('fetch')
     child.add_argument('repository')
@@ -572,11 +656,7 @@ def main():
             matches = [item for item in items if all(term in (item['name'] + ' ' + item['description'] + ' ' + item['source']).lower() for term in terms)]
             result = {"resources": matches[:max(args.limit, 0)], "matching": len(matches), "total": len(items), "warnings": warnings}
         elif args.command == 'search':
-            if args.json:
-                result = search_results(args.query, args.owner)
-            else:
-                subprocess.run(search_command(args.query, args.owner), check=True, timeout=60, stdin=subprocess.DEVNULL)
-                return
+            result = search_resources(registry, args.query, args.owner, args.limit)
         elif args.command == 'prepare':
             from official import prepare
             result = prepare(args.registry)
@@ -605,7 +685,7 @@ def native_only(selection, registry):
     items, _ = catalog(registry)
     lookup = {item['id']: item for item in items}
     if any(lookup.get(item.get('id'), {}).get('kind') == 'skill' for item in selection.get('resources', [])):
-        raise ValueError('Portable skills must use install and pnpx skills add from their upstream repository; link is only for native profiles and reference workflows.')
+        raise ValueError('Portable skills must use install from the midudev/autoskills registry; link is only for native profiles and reference workflows.')
 
 
 if __name__ == '__main__':
